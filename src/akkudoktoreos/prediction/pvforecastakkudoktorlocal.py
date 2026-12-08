@@ -1731,12 +1731,18 @@ class PVForecastAkkudoktorLocal(PVForecastProvider[PVForecastDataRecordT]):
         # damping then fades back to 1.0 with the time since that observation.
         damping_observed = 1.0
         damping_row = 0
+        # True once a measurement has shown more snow than the model holds. From then on
+        # the modelled ground snow depth cannot clear the modules: weather models flip
+        # between runs, and a short dip below the threshold says less than the plant.
+        # The coverage then falls through the slide model or through production evidence.
+        observed_snow = False
         for row in range(rows):
             if covered[row]:
                 # Fresh snow restarts the physical model.
                 state = np.ones(planes, dtype=float)
                 damping_observed = 1.0
-            elif ground_clear[row]:
+                observed_snow = False
+            elif ground_clear[row] and not observed_snow:
                 state = np.zeros(planes, dtype=float)
             else:
                 damping = 1.0
@@ -1775,6 +1781,7 @@ class PVForecastAkkudoktorLocal(PVForecastProvider[PVForecastDataRecordT]):
                 state = 1.0 - (1.0 - state) * (1.0 - target) / (1.0 - modelled)
                 damping_observed *= 1.0 - feedback_gain
                 damping_row = row
+                observed_snow = True
             state = np.clip(state, 0.0, 1.0)
             corrections += 1
 
